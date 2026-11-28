@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ESP32 继电器舰队控制台</title>
+<style>
+  :root {
+    --bg: #f4f6f8; --card: #ffffff; --text: #1c2733; --muted: #667085;
+    --border: #dfe5ea; --primary: #1677ff; --primary-dark: #0b5ed7;
+    --green: #12805c; --green-bg: #e6f4ee; --red: #c0392b; --red-bg: #fdecea;
+    --amber: #8a6d00; --amber-bg: #fff7d6; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
+  header { background: #14202e; color: #fff; padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 20px; margin: 0; }
+  header p { margin: 2px 0 0; color: #b8c4d0; font-size: 13px; }
+  .user-box { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(16, 24, 40, .06); }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  h3 { margin: 18px 0 8px; font-size: 15px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+  input[type="text"], input[type="password"], input[type="email"], input[type="time"], input[type="url"], select {
+    width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: #fff; color: var(--text);
+  }
+  input:focus, select:focus { outline: 2px solid #bcd8ff; border-color: var(--primary); }
+  button { cursor: pointer; border: none; border-radius: 8px; padding: 9px 14px; font-size: 14px; font-weight: 600; background: var(--primary); color: #fff; }
+  button:hover { background: var(--primary-dark); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  button.secondary { background: #eef2f6; color: var(--text); border: 1px solid var(--border); }
+  button.danger { background: var(--red); }
+  button.small { padding: 6px 10px; font-size: 13px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  .row > * { flex: 1 1 180px; }
+  .row .btn-col { flex: 0 0 auto; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tabs button { background: #eef2f6; color: var(--text); }
+  .tabs button.active { background: var(--primary); color: #fff; }
+  .hidden { display: none !important; }
+  #message { border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-bottom: 16px; white-space: pre-wrap; }
+  #message.error { background: var(--red-bg); color: var(--red); border: 1px solid #f5c6c0; }
+  #message.success { background: var(--green-bg); color: var(--green); border: 1px solid #bfe6d4; }
+  #message.info { background: #e8f1ff; color: #175cd3; border: 1px solid #bcd8ff; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  .device { border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; background: #fff; }
+  .device-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .device-head h3 { margin: 0; font-size: 17px; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .badge.online { background: var(--green-bg); color: var(--green); }
+  .badge.offline { background: #eef2f6; color: var(--muted); }
+  .meta { font-size: 13px; color: var(--muted); margin: 6px 0; }
+  .meta code { background: #eef2f6; padding: 1px 5px; border-radius: 4px; color: var(--text); }
+  .relays { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .relay-btn { min-width: 96px; }
+  .relay-btn.on { background: var(--green); }
+  .relay-btn.off { background: #98a2b3; }
+  details { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 8px; }
+  summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 4px 0; }
+  .days { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .days label { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; margin: 0; background: #eef2f6; border-radius: 6px; padding: 5px 8px; cursor: pointer; }
+  .sched-list { margin: 6px 0 4px; }
+  .sched-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px solid var(--border); padding: 8px 0; font-size: 13px; }
+  .inline-edit { display: flex; gap: 8px; flex-wrap: wrap; }
+  .inline-edit input { flex: 1 1 140px; width: auto; }
+  .empty { text-align: center; color: var(--muted); padding: 28px 12px; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding-bottom: 24px; }
+  @media (max-width: 560px) { header h1 { font-size: 18px; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>⚡ ESP32 继电器舰队控制台</h1>
+    <p>多设备 · 远程开关 · 定时 · OTA 升级</p>
+  </div>
+  <div class="user-box hidden" id="userBox">
+    <span id="currentUser">未登录</span>
+    <button type="button" class="secondary small" id="logoutBtn">退出登录</button>
+  </div>
+</header>
+
+<main>
+  <div id="message" class="hidden" role="status" aria-live="polite"></div>
+
+  <!-- 登录 / 注册 -->
+  <section class="card" id="authCard">
+    <h2>登录 / 注册</h2>
+    <p class="muted">首次注册的用户将成为管理员（admin）。登录后令牌保存在本机浏览器 localStorage 中，关闭页面后仍有效；请勿在公共电脑上勾选长期登录。</p>
+    <div class="tabs" role="tablist">
+      <button type="button" id="tabLogin" class="active" onclick="switchTab('login')">登录</button>
+      <button type="button" id="tabRegister" onclick="switchTab('register')">注册</button>
+    </div>
+
+    <form id="loginForm" onsubmit="return handleLogin(event)">
+      <label for="loginEmail">邮箱</label>
+      <input id="loginEmail" type="email" autocomplete="username" required placeholder="请输入注册邮箱">
+      <label for="loginPassword">密码</label>
+      <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="请输入密码">
+      <div class="row" style="margin-top:14px">
+        <div class="btn-col"><button type="submit" id="loginBtn">登录</button></div>
+      </div>
+    </form>
+
+    <form id="registerForm" class="hidden" onsubmit="return handleRegister(event)">
+      <label for="regEmail">邮箱</label>
+      <input id="regEmail" type="email" autocomplete="username" required placeholder="例如：you@example.com">
+      <label for="regPassword">密码</label>
+      <input id="regPassword" type="password" autocomplete="new-password" required minlength="8" placeholder="至少 8 位">
+      <label for="regPassword2">确认密码</label>
+      <input id="regPassword2" type="password" autocomplete="new-password" required minlength="8" placeholder="再次输入密码">
+      <div class="row" style="margin-top:14px">
+        <div class="btn-col"><button type="submit" id="registerBtn">注册并登录</button></div>
+      </div>
+      <p class="muted">提示：第一个注册账号自动获得管理员权限，可删除任意设备；后续注册为普通用户。</p>
+    </form>
+  </section>
+
+  <!-- 已登录区 -->
+  <div id="appView" class="hidden">
+    <section class="card">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin:0">我的设备</h2>
+          <p class="muted" style="margin:4px 0 0">每 15 秒自动刷新一次状态，也可点“立即刷新”。</p>
+        </div>
+        <button type="button" class="secondary" id="refreshBtn" onclick="loadDevices()">立即刷新</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>添加设备（认领码）</h2>
+      <p class="muted">设备首次上电会进入配网 AP（ESP32-XXXXXX），在配网页填入 Wi-Fi 与模式后，设备会生成认领码（有效期 10 分钟）。把认领码填在这里，即可把设备绑定到当前账号。</p>
+      <form onsubmit="return handleClaim(event)">
+        <div class="row">
+          <div>
+            <label for="claimCode">认领码 claim_code</label>
+            <input id="claimCode" type="text" required placeholder="例如：123456" autocomplete="off">
+          </div>
+          <div class="btn-col"><button type="submit" id="claimBtn">认领设备</button></div>
+        </div>
+      </form>
+    </section>
+
+    <section id="deviceList" class="grid" aria-live="polite"></section>
+    <div id="emptyState" class="card empty hidden">暂无设备。请先用认领码添加一台设备。</div>
+  </div>
+</main>
+<footer>ESP32 继电器舰队 · 后端接口基址 /api/ · 操作强电前请务必断电</footer>
+
+<script>
+'use strict';
+
+/* ============ 配置与状态 ============ */
+var API_BASE = '/api';
+var TOKEN_KEY = 'esp32_fleet_token';
+var USER_KEY = 'esp32_fleet_user';
+var refreshTimer = null;
+
+function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
+function getUser() { return localStorage.getItem(USER_KEY) || ''; }
+function isLoggedIn() { return !!getToken(); }
+
+/* ============ 消息提示 ============ */
+function showMessage(text, type) {
+  var el = document.getElementById('message');
+  el.textContent = text;
+  el.className = type || 'info';
+  el.classList.remove('hidden');
+  if (type === 'success') {
+    setTimeout(function () { if (el.textContent === text) el.classList.add('hidden'); }, 5000);
+  }
+}
+function clearMessage() {
+  var el = document.getElementById('message');
+  el.textContent = '';
+  el.classList.add('hidden');
+}
+function apiErrorMessage(err, fallback) {
+  if (err && err.detail) return err.detail;
+  if (err && err.message) return err.message;
+  return fallback || '请求失败，请稍后重试';
+}
+
+/* ============ 通用请求 ============ */
+async function api(path, options) {
+  options = options || {};
+  var headers = { 'Content-Type': 'application/json' };
+  var token = getToken();
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  var res;
+  try {
+    res = await fetch(API_BASE + path, {
+      method: options.method || 'GET',
+      headers: headers,
+      body: options.body ? JSON.stringify(options.body) : undefined
+    });
+  } catch (e) {
+    throw new Error('无法连接服务器，请检查网络或 VPS 是否运行');
+  }
+  var data = null;
+  var text = await res.text();
+  if (text) { try { data = JSON.parse(text); } catch (e) { data = { detail: text }; } }
+  if (res.status === 401) {
+    logout(true);
+    throw new Error('登录已过期，请重新登录');
+  }
+  if (!res.ok) {
+    var msg = (data && (data.detail || data.message)) || ('请求失败（HTTP ' + res.status + '）');
+    // FastAPI 校验错误 detail 常为数组
+    if (Array.isArray(msg)) msg = msg.map(function (i) { return i.msg || JSON.stringify(i); }).join('；');
+    throw new Error(msg);
+  }
+  return data;
+}
+
+/* ============ 登录 / 注册 / 退出 ============ */
+function switchTab(which) {
+  document.getElementById('tabLogin').classList.toggle('active', which === 'login');
+  document.getElementById('tabRegister').classList.toggle('active', which === 'register');
+  document.getElementById('loginForm').classList.toggle('hidden', which !== 'login');
+  document.getElementById('registerForm').classList.toggle('hidden', which !== 'register');
+  clearMessage();
+}
+
+function saveSession(token, username) {
+  localStorage.setItem(TOKEN_KEY, token);
+  if (username) localStorage.setItem(USER_KEY, username);
+}
+
+/* 登录/注册成功后取一次 /auth/me，拿到邮箱与角色（admin/普通用户）用于展示 */
+async function fetchMe() {
+  try {
+    var me = await api('/auth/me');
+    if (me && me.email) {
+      var label = me.email + (me.role === 'admin' ? '（管理员）' : '');
+      localStorage.setItem(USER_KEY, label);
+      return me;
+    }
+  } catch (e) { /* 令牌有效但 /me 失败时不阻塞进入，沿用登录邮箱 */ }
+  return null;
+}
+
+async function handleLogin(event) {
+  event.preventDefault();
+  var btn = document.getElementById('loginBtn');
+  btn.disabled = true;
+  try {
+    var email = document.getElementById('loginEmail').value.trim();
+    var data = await api('/auth/login', {
+      method: 'POST',
+      body: { email: email, password: document.getElementById('loginPassword').value }
+    });
+    var token = data.access_token || data.token;
+    if (!token) throw new Error('登录成功但未返回令牌');
+    saveSession(token, email);
+    await fetchMe();
+    showMessage('登录成功', 'success');
+    enterApp();
+  } catch (e) {
+    showMessage('登录失败：' + apiErrorMessage(e), 'error');
+  } finally { btn.disabled = false; }
+  return false;
+}
+
+async function handleRegister(event) {
+  event.preventDefault();
+  var p1 = document.getElementById('regPassword').value;
+  var p2 = document.getElementById('regPassword2').value;
+  if (p1 !== p2) { showMessage('注册失败：两次输入的密码不一致', 'error'); return false; }
+  var btn = document.getElementById('registerBtn');
+  btn.disabled = true;
+  try {
+    var email = document.getElementById('regEmail').value.trim();
+    var data = await api('/auth/register', {
+      method: 'POST',
+      body: { email: email, password: p1 }
+    });
+    var token = data.access_token || data.token;
+    if (token) {
+      saveSession(token, email);
+      var me = await fetchMe();
+      showMessage('注册成功，已自动登录' + (me && me.role === 'admin' ? '（你是首位用户，已成为管理员）' : ''), 'success');
+      enterApp();
+    } else {
+      showMessage('注册成功，请切换到“登录”页登录', 'success');
+      switchTab('login');
+      document.getElementById('loginEmail').value = email;
+    }
+  } catch (e) {
+    showMessage('注册失败：' + apiErrorMessage(e), 'error');
+  } finally { btn.disabled = false; }
+  return false;
+}
+
+function logout(expired) {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+  if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+  document.getElementById('appView').classList.add('hidden');
+  document.getElementById('authCard').classList.remove('hidden');
+  document.getElementById('userBox').classList.add('hidden');
+  if (!expired) showMessage('已退出登录', 'info');
+}
+
+/* ============ 进入应用 / 设备列表 ============ */
+function enterApp() {
+  document.getElementById('authCard').classList.add('hidden');
+  document.getElementById('appView').classList.remove('hidden');
+  document.getElementById('userBox').classList.remove('hidden');
+  document.getElementById('currentUser').textContent = '当前用户：' + (getUser() || '已登录');
+  loadDevices();
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(loadDevices, 15000);
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function formatTime(v) {
+  if (!v) return '—';
+  var d = new Date(v);
+  if (isNaN(d.getTime())) return String(v);
+  return d.toLocaleString('zh-CN', { hour12: false });
+}
+function deviceKey(d) { return d.device_id; }
+
+function relayStates(device) {
+  // 后端 DeviceOut.last_state 是设备上报的原始状态：
+  // {"relays": [{"id": 1, "state": "ON"/"OFF", "gpio": 16}], ...}
+  var ls = device.last_state || device.lastState || null;
+  if (ls && Array.isArray(ls.relays)) {
+    return ls.relays.map(function (r) {
+      if (typeof r === 'string') return r === 'ON';
+      if (r.state != null) return String(r.state).toUpperCase() === 'ON';
+      return !!r.on;
+    });
+  }
+  if (Array.isArray(device.relays)) return device.relays.map(function (r) { return !!(r.on ?? (r.state === 'ON')); });
+  if (Array.isArray(device.relay_states)) return device.relay_states.map(Boolean);
+  // 尚未上报过状态：按路数全部显示为关
+  var n = device.relay_count || device.relays_count || 1;
+  var states = [];
+  for (var i = 0; i < n; i++) states.push(false);
+  return states;
+}
+
+async function loadDevices() {
+  if (!isLoggedIn()) return;
+  var listEl = document.getElementById('deviceList');
+  try {
+    var data = await api('/devices');
+    var devices = Array.isArray(data) ? data : (data.devices || data.items || []);
+    renderDevices(devices);
+  } catch (e) {
+    showMessage('加载设备失败：' + apiErrorMessage(e), 'error');
+  }
+}
+
+function renderDevices(devices) {
+  var listEl = document.getElementById('deviceList');
+  var emptyEl = document.getElementById('emptyState');
+  emptyEl.classList.toggle('hidden', devices.length > 0);
+  if (!devices.length) { listEl.innerHTML = ''; return; }
+  listEl.innerHTML = devices.map(function (d) {
+    var id = deviceKey(d);
+    var name = d.name || d.device_id || '未命名设备';
+    var group = d.room || d.group || '未分组';
+    var online = d.online ?? d.is_online ?? false;
+    var fw = d.firmware_version || d.fw_version || d.version || '未知';
+    var lastSeen = d.last_seen || d.lastSeen || null;
+    var states = relayStates(d);
+    var relayBtns = states.map(function (on, i) {
+      var n = i + 1;
+      return '<button type="button" class="relay-btn small ' + (on ? 'on' : 'off') + '" ' +
+        'onclick="toggleRelay(\'' + escapeHtml(id) + '\',' + n + ',' + (!on) + ',this)">' +
+        '继电器 ' + n + '：' + (on ? '开' : '关') + '</button>';
+    }).join('');
+    // 后端 days 为字符串 "0,1,2,3,4,5,6"，周一=0 … 周日=6
+    var days = ['一', '二', '三', '四', '五', '六', '日'].map(function (label, i) {
+      return '<label><input type="checkbox" class="sched-day" value="' + i + '"' + (i < 5 ? ' checked' : '') + '>周' + label + '</label>';
+    }).join('');
+    return '' +
+    '<article class="device" data-device-id="' + escapeHtml(id) + '">' +
+      '<div class="device-head"><h3>' + escapeHtml(name) + '</h3>' +
+      '<span class="badge ' + (online ? 'online' : 'offline') + '">' + (online ? '● 在线' : '○ 离线') + '</span></div>' +
+      '<p class="meta">设备 ID：<code>' + escapeHtml(d.device_id || id) + '</code><br>' +
+      '分组：' + escapeHtml(group) + ' · 固件：' + escapeHtml(fw) + '<br>' +
+      '最后在线：' + escapeHtml(formatTime(lastSeen)) + '</p>' +
+      '<div class="relays">' + relayBtns + '</div>' +
+      '<div class="inline-edit">' +
+        '<input type="text" value="' + escapeHtml(name) + '" data-field="name" placeholder="设备名称" aria-label="设备名称">' +
+        '<input type="text" value="' + escapeHtml(group === '未分组' ? '' : group) + '" data-field="group" placeholder="分组 / 房间" aria-label="分组">' +
+        '<button type="button" class="secondary small" onclick="saveDevice(this)">保存名称/分组</button>' +
+        '<button type="button" class="danger small" onclick="deleteDevice(\'' + escapeHtml(id) + '\',\'' + escapeHtml(name).replace(/'/g, '') + '\')">删除</button>' +
+      '</div>' +
+      '<details><summary>⏰ 定时任务</summary>' +
+        '<div class="sched-list" data-sched-list data-device-id="' + escapeHtml(id) + '">加载定时中…</div>' +
+        '<form onsubmit="return handleSchedule(event, \'' + escapeHtml(id) + '\', this)">' +
+          '<label>时间</label><input type="time" name="time" required value="07:00">' +
+          '<label>重复日期</label><div class="days">' + days + '</div>' +
+          '<div class="row"><div><label>继电器</label><select name="relay">' +
+            states.map(function (_, i) { return '<option value="' + (i + 1) + '">继电器 ' + (i + 1) + '</option>'; }).join('') +
+          '</select></div>' +
+          '<div><label>动作</label><select name="action"><option value="on">打开</option><option value="off">关闭</option></select></div></div>' +
+          '<div style="margin-top:10px"><button type="submit" class="small">添加定时</button></div>' +
+          '<p class="muted">时间按 UTC 执行（北京时间=UTC+8，例如 UTC 07:00 是北京时间 15:00）；不勾选任何日期时以后端默认（通常为每天）为准。</p>' +
+        '</form>' +
+      '</details>' +
+      '<details><summary>⬆️ OTA 固件升级</summary>' +
+        '<form onsubmit="return handleOta(event, \'' + escapeHtml(id) + '\', this)">' +
+          '<label>目标版本</label><input type="text" name="version" required placeholder="例如：1.2.0">' +
+          '<label>固件下载地址（URL）</label><input type="url" name="url" required placeholder="https://你的域名/firmware/firmware-1.2.0.bin">' +
+          '<label>固件 MD5（必填）</label><input type="text" name="md5" required pattern="[0-9a-fA-F]{32}" minlength="32" maxlength="32" placeholder="例如：5d41402abc4b2a76b9719d911017c592">' +
+          '<p class="muted">用 <code>md5sum firmware.bin</code> 算出；设备下载后会校验 MD5，不一致拒绝升级。</p>' +
+          '<div style="margin-top:10px"><button type="submit" class="small">下发 OTA</button></div>' +
+          '<p class="muted">只接受 https:// 地址（需 CA 校验）；设备收到指令后会从该地址下载固件并重启升级，升级期间请勿断电。</p>' +
+        '</form>' +
+      '</details>' +
+    '</article>';
+  }).join('');
+  // 为每张设备卡片拉取已有定时列表（GET /devices/{id}/schedules）
+  Array.prototype.forEach.call(listEl.querySelectorAll('[data-sched-list]'), function (el) {
+    loadSchedules(el.getAttribute('data-device-id'), el);
+  });
+}
+
+/* 定时列表：渲染已有定时，每条带启用/禁用切换与删除按钮 */
+var WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
+function weekdayLabels(days) {
+  // 后端 days 为 "0,1,2,3,4,5,6"，周一=0 … 周日=6
+  if (days == null || days === '') return '每天';
+  var parts = String(days).split(',').map(function (x) { return parseInt(x, 10); })
+    .filter(function (n) { return !isNaN(n) && n >= 0 && n <= 6; });
+  if (!parts.length || parts.length === 7) return '每天';
+  return parts.map(function (n) { return '周' + WEEKDAY_LABELS[n]; }).join('、');
+}
+
+async function loadSchedules(deviceId, container) {
+  if (!container) return;
+  try {
+    var list = await api('/devices/' + encodeURIComponent(deviceId) + '/schedules');
+    if (!Array.isArray(list) || !list.length) {
+      container.innerHTML = '<p class="muted">暂无定时任务。</p>';
+      return;
+    }
+    container.innerHTML = list.map(function (s) {
+      return '<div class="sched-row">' +
+        '<span>' + escapeHtml(s.time) + ' · ' + escapeHtml(weekdayLabels(s.days)) +
+        ' · 继电器 ' + escapeHtml(s.relay_no) + ' ' + (s.action === 'on' ? '打开' : '关闭') +
+        ' · ' + (s.enabled ? '启用' : '已禁用') + '</span>' +
+        '<span style="white-space:nowrap">' +
+        '<button type="button" class="secondary small" onclick="toggleSchedule(\'' + escapeHtml(deviceId) + '\',\'' + escapeHtml(s.id) + '\',' + (!!s.enabled) + ',this)">' + (s.enabled ? '禁用' : '启用') + '</button> ' +
+        '<button type="button" class="danger small" onclick="deleteSchedule(\'' + escapeHtml(deviceId) + '\',\'' + escapeHtml(s.id) + '\',this)">删除</button>' +
+        '</span></div>';
+    }).join('');
+  } catch (e) {
+    container.innerHTML = '<p class="muted">定时列表加载失败：' + escapeHtml(apiErrorMessage(e)) + '</p>';
+  }
+}
+
+function refreshSchedules(deviceId) {
+  var lists = document.querySelectorAll('[data-sched-list]');
+  for (var i = 0; i < lists.length; i++) {
+    if (lists[i].getAttribute('data-device-id') === deviceId) loadSchedules(deviceId, lists[i]);
+  }
+}
+
+async function deleteSchedule(deviceId, scheduleId, btn) {
+  if (!confirm('确定删除这条定时任务吗？')) return;
+  if (btn) btn.disabled = true;
+  try {
+    await api('/devices/' + encodeURIComponent(deviceId) + '/schedules/' + encodeURIComponent(scheduleId), { method: 'DELETE' });
+    showMessage('定时已删除', 'success');
+    refreshSchedules(deviceId);
+  } catch (e) {
+    showMessage('删除定时失败：' + apiErrorMessage(e), 'error');
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function toggleSchedule(deviceId, scheduleId, currentlyEnabled, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    await api('/devices/' + encodeURIComponent(deviceId) + '/schedules/' + encodeURIComponent(scheduleId), {
+      method: 'PATCH', body: { enabled: !currentlyEnabled }
+    });
+    showMessage('定时已' + (currentlyEnabled ? '禁用' : '启用'), 'success');
+    refreshSchedules(deviceId);
+  } catch (e) {
+    showMessage('切换定时失败：' + apiErrorMessage(e), 'error');
+    if (btn) btn.disabled = false;
+  }
+}
+
+/* ============ 设备操作 ============ */
+async function handleClaim(event) {
+  event.preventDefault();
+  var code = document.getElementById('claimCode').value.trim();
+  var btn = document.getElementById('claimBtn');
+  btn.disabled = true;
+  try {
+    var data = await api('/devices/claim', { method: 'POST', body: { claim_code: code } });
+    showMessage('认领成功：' + (data.name || data.device_id || code), 'success');
+    document.getElementById('claimCode').value = '';
+    loadDevices();
+  } catch (e) {
+    showMessage('认领失败：' + apiErrorMessage(e) + '（认领码有效期 10 分钟，请确认设备已联网并重新生成）', 'error');
+  } finally { btn.disabled = false; }
+  return false;
+}
+
+async function toggleRelay(deviceId, relayNo, on, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    await api('/devices/' + encodeURIComponent(deviceId) + '/relay/' + relayNo, {
+      method: 'POST', body: { on: on }
+    });
+    showMessage('继电器 ' + relayNo + ' 已' + (on ? '打开' : '关闭'), 'success');
+    loadDevices();
+  } catch (e) {
+    showMessage('操作失败：' + apiErrorMessage(e), 'error');
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function saveDevice(btn) {
+  var card = btn.closest('.device');
+  var id = card.getAttribute('data-device-id');
+  var name = card.querySelector('[data-field="name"]').value.trim();
+  var group = card.querySelector('[data-field="group"]').value.trim();
+  if (!name) { showMessage('设备名称不能为空', 'error'); return; }
+  btn.disabled = true;
+  try {
+    // 后端 DeviceUpdate 只接受 {name, room}
+    await api('/devices/' + encodeURIComponent(id), {
+      method: 'PATCH', body: { name: name, room: group || null }
+    });
+    showMessage('已保存：' + name, 'success');
+    loadDevices();
+  } catch (e) {
+    showMessage('保存失败：' + apiErrorMessage(e), 'error');
+  } finally { btn.disabled = false; }
+}
+
+async function deleteDevice(deviceId, name) {
+  if (!confirm('确定删除设备「' + name + '」吗？删除后该设备将与账号解绑，需重新认领才能再次管理。')) return;
+  try {
+    await api('/devices/' + encodeURIComponent(deviceId), { method: 'DELETE' });
+    showMessage('已删除设备：' + name, 'success');
+    loadDevices();
+  } catch (e) {
+    showMessage('删除失败：' + apiErrorMessage(e), 'error');
+  }
+}
+
+async function handleSchedule(event, deviceId, form) {
+  event.preventDefault();
+  var days = Array.from(form.querySelectorAll('.sched-day:checked')).map(function (c) { return c.value; });
+  if (!days.length) { showMessage('添加定时失败：请至少勾选一个星期', 'error'); return false; }
+  var relay = parseInt(form.relay.value, 10);
+  var action = form.action.value;
+  var btn = form.querySelector('button[type="submit"]');
+  btn.disabled = true;
+  try {
+    // 后端 ScheduleCreate：{relay_no, time: "HH:MM", days: "0,1,2,3,4"（周一=0）, action: "on"|"off"}
+    await api('/devices/' + encodeURIComponent(deviceId) + '/schedules', {
+      method: 'POST',
+      body: { time: form.time.value, days: days.join(','), relay_no: relay, action: action }
+    });
+    showMessage('定时已添加：' + form.time.value + ' 继电器 ' + relay + (action === 'on' ? ' 打开' : ' 关闭'), 'success');
+    form.reset();
+    refreshSchedules(deviceId);
+  } catch (e) {
+    showMessage('添加定时失败：' + apiErrorMessage(e), 'error');
+  } finally { btn.disabled = false; }
+  return false;
+}
+
+async function handleOta(event, deviceId, form) {
+  event.preventDefault();
+  if (!confirm('确定向该设备下发 OTA 升级吗？升级期间设备会重启，请勿断电。')) return false;
+  var btn = form.querySelector('button[type="submit"]');
+  btn.disabled = true;
+  try {
+    await api('/devices/' + encodeURIComponent(deviceId) + '/ota', {
+      method: 'POST',
+      body: { version: form.version.value.trim(), url: form.url.value.trim(), md5: form.md5.value.trim() }
+    });
+    showMessage('OTA 指令已下发，设备正在下载并升级', 'success');
+    form.reset();
+  } catch (e) {
+    showMessage('OTA 下发失败：' + apiErrorMessage(e), 'error');
+  } finally { btn.disabled = false; }
+  return false;
+}
+
+/* ============ 启动 ============ */
+document.getElementById('logoutBtn').addEventListener('click', function () { logout(false); });
+if (isLoggedIn()) { enterApp(); }
+</script>
+</body>
+</html>

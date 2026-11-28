@@ -1,0 +1,27 @@
+# Secrets & credentials — never commit these
+.env
+vps/mosquitto/passwd
+vps/mosquitto/certs/
+vps/nginx/certs/
+firmware/data/ca.crt
+*.pem
+*.key
+*.p12
+
+# Firmware binaries (host them under vps/firmware/ on your own server, not in git)
+*.bin
+*.elf
+!vps/firmware/.gitkeep
+
+# Build outputs
+firmware/.pio/
+firmware/.vscode/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+
+# Local editor / OS files
+.vscode/
+.idea/
+Thumbs.db
